@@ -120,6 +120,15 @@ Glass opens itself through a small helper (**Settings → Accessibility → Glas
 
 If it still happens, check on the TV that **Glass Launcher: open on HOME** is switched on, and that no other app (Button Mapper, Projectivy) takes the HOME button.
 
+### The TV goes to sleep while music is playing
+Music apps don't tell the TV to stay awake the way video apps do, so the TV's own sleep timer still runs. Check and change it from your phone:
+```
+gtv awake              # shows when it sleeps now
+gtv awake never        # never sleep by itself (or: gtv awake 8  for 8 hours)
+gtv awake reset        # put it back how it was
+```
+Some brands also have a second timer of their own. If the TV still sleeps, on the TV open **Settings → Device Preferences → Power** (or **System → Power & energy**, or **Screen saver → Put device to sleep**) and set it to **Never** there too. Turning the screen saver off (`gtv screensaver off`) can make the TV sleep sooner, so keep it on if you use it.
+
 ### HDMI inputs or Live TV stopped working
 You removed the TV's Live TV app, which shows the inputs. Run `gtv bring-back` and pick it from the list.
 

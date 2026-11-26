@@ -403,6 +403,60 @@ install_app() {
   ok "Installed. Find it in the app list on the TV (Glass shows it in the dock)."
 }
 
+# Auto-sleep: show or change when the TV goes to sleep (a sleeping TV also stops the music).
+AWAKE_BACKUP="$ROOT/.awake-before"
+awake() {
+  local mode="${1:-status}" v ms
+  require_device
+  show_awake() {
+    local s; s="$(q_ settings get secure sleep_timeout 2>/dev/null || true)"
+    case "$s" in null|""|-1|0) s="off (never)" ;; *) s="$(( s / 60000 )) minutes" ;; esac
+    echo "    Put device to sleep after: $s"
+    echo "    Screen saver:              $(q_ settings get secure screensaver_enabled 2>/dev/null || echo ?) (1 = on)"
+    echo "    Screen-off timeout:        $(q_ settings get system screen_off_timeout 2>/dev/null || echo ?) ms"
+  }
+  case "$mode" in
+    status|"")
+      info "How the TV sleeps now"; show_awake
+      echo "    Change it: gtv awake never | gtv awake <hours> | gtv awake reset"
+      ;;
+    reset)
+      [[ -s "$AWAKE_BACKUP" ]] || die "Nothing to reset: auto-sleep was not changed with gtv."
+      local k val
+      while IFS=$'\t' read -r k val; do
+        [[ -z "$k" ]] && continue
+        if [[ "$val" == null ]]; then sh_ settings delete "${k%%:*}" "${k#*:}" >/dev/null
+        else sh_ settings put "${k%%:*}" "${k#*:}" "$val" >/dev/null; fi
+      done < "$AWAKE_BACKUP"
+      rm -f "$AWAKE_BACKUP"
+      ok "Auto-sleep is back to how it was"; show_awake
+      ;;
+    never|[0-9]*)
+      if [[ "$mode" != never ]]; then
+        [[ "$mode" =~ ^[0-9]+$ ]] && (( mode >= 1 && mode <= 24 )) || die "Usage: gtv awake never | gtv awake <1-24 hours> | gtv awake reset"
+        ms=$(( mode * 3600000 ))
+      fi
+      if [[ ! -e "$AWAKE_BACKUP" ]] && (( ! DRY_RUN )); then
+        for v in secure:sleep_timeout system:screen_off_timeout; do
+          printf '%s\t%s\n' "$v" "$(q_ settings get "${v%%:*}" "${v#*:}" 2>/dev/null || echo null)" >> "$AWAKE_BACKUP"
+        done
+      fi
+      if [[ "$mode" == never ]]; then
+        sh_ settings put secure sleep_timeout 0 >/dev/null
+        sh_ settings put system screen_off_timeout 2147483647 >/dev/null
+        ok "The TV will not go to sleep by itself"
+      else
+        sh_ settings put secure sleep_timeout "$ms" >/dev/null
+        ok "The TV will go to sleep after $mode hour(s) without use"
+      fi
+      show_awake
+      warn "Some brands (Xiaomi, TCL...) also have their own timer: TV Settings > Device Preferences > Power (or System > Power & energy). Set it to Never there too if the TV still sleeps."
+      warn "Undo any time: gtv awake reset"
+      ;;
+    *) die "Usage: gtv awake [status | never | <hours> | reset]" ;;
+  esac
+}
+
 # Restart the TV. adb can hang once the TV drops the connection, so give it a few
 # seconds and then move on (the TV restarts either way).
 reboot_tv() {
@@ -1443,6 +1497,7 @@ Commands
   install <apk|link|nuvio|github:OWNER/REPO>
                          Install an APK file, a download link, or the newest release of a GitHub project
   uninstall <pkg>...     Remove apps (preinstalled ones reversibly, like debloat)
+  awake [never|<hours>|reset]  Show or change when the TV goes to sleep (e.g. it sleeps while music plays)
   reboot                 Reboot the TV
 EOF
 }
@@ -1488,6 +1543,7 @@ case "$cmd" in
   apps)           apps ;;
   get)            get_app "$@" ;;
   install)        install_app "$@" ;;
+  awake)          awake "$@" ;;
   recheck)        recheck ;;
   bring-back)     bring_back "$@" ;;
   screensaver)    screensaver "$@" ;;
