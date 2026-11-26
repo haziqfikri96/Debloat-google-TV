@@ -127,6 +127,10 @@ gtv awake              # shows when it sleeps now
 gtv awake never        # never sleep by itself (or: gtv awake 8  for 8 hours)
 gtv awake reset        # put it back how it was
 ```
+**Bluetooth speakers and soundbars disconnect when the TV sleeps.** That is the TV fully going to sleep. Two things help, and you can use both:
+1. `gtv awake never` (above) stops the sleep timer.
+2. Glass Launcher now also keeps the TV's processor awake while anything is playing (the screen can still turn off), and lets go when the music stops. It needs the update (`git pull`, then `gtv glass`) so that Glass is allowed to see what is playing.
+
 Some brands also have a second timer of their own. If the TV still sleeps, on the TV open **Settings → Device Preferences → Power** (or **System → Power & energy**, or **Screen saver → Put device to sleep**) and set it to **Never** there too. Turning the screen saver off (`gtv screensaver off`) can make the TV sleep sooner, so keep it on if you use it.
 
 ### HDMI inputs or Live TV stopped working

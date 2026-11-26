@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
+    <!-- Keeps the TV's processor awake while music plays, so it doesn't drop Bluetooth speakers. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Boost button: closes apps idling in the background (never the one playing). -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
 
