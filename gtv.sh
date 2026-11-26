@@ -86,11 +86,26 @@ connect_tv() {
   info "Connecting to $addr — accept the 'Allow debugging?' prompt on the TV if it appears"
   local out; out="$(adb connect "$addr" 2>&1 || true)"
   if [[ "$out" != *"connected to"* ]]; then
+    local why
+    case "$out" in
+      *[Rr]efused*)
+        why="The TV answered, but nothing is listening on port ${addr##*:}.
+       - Google TV and Android 11+ TVs: use option 2 (Pair TV) with Developer options > Wireless debugging,
+         then connect to the IP:PORT shown on that screen. Port 5555 is closed on them.
+       - Older TVs: turn on Developer options > USB debugging (and Network debugging if you see it)." ;;
+      *[Tt]imed*|*[Uu]nreachable*|*"No route"*|*[Ff]ailed*|*[Cc]annot*|*"unable to"*)
+        why="Nothing answered at $addr, so the TV was never asked to show the 'Allow debugging?' box.
+       - Is the IP still right? Check TV Settings > Network (it can change).
+       - Hotel, office and guest Wi-Fi usually BLOCK devices from talking to each other ('client isolation'),
+         even on the same Wi-Fi name. Use your own network instead: home Wi-Fi, a travel router, or another
+         phone's hotspot (connect BOTH the TV and this device to it).
+       - Wireless debugging TVs also need pairing first (option 2)." ;;
+      *) why="Unexpected answer from adb." ;;
+    esac
     die "Could not connect: $out
+       $why
        - Phone and TV must be on the same Wi-Fi.$( (( IS_ISH )) && printf '\n       - iPhone/iPad: allow iSH under Settings > Privacy & Security > Local Network.')
-       - Older TVs: Developer options > Network debugging (port 5555).
-       - Google TV 12+: Developer options > Wireless debugging. Pair first
-         (./gtv.sh pair <IP:PAIR-PORT> <CODE>), then connect to the IP:PORT shown there."
+       More help: docs/TROUBLESHOOTING.md (run: gtv doctor)"
   fi
   SERIAL="$addr"
   echo "$addr" > "$DEVICE_FILE"
@@ -321,6 +336,22 @@ tweaks() {
   info "Done. Reboot to apply everything: ./gtv.sh reboot"
 }
 
+# download URL FILE: quiet download with a short progress line every few seconds.
+# (curl's own progress table prints hundreds of lines in iSH and Termux.)
+download() {
+  command -v curl >/dev/null || die "curl not found"
+  local url="$1" out="$2" pid mb last=-1 rc=0
+  curl -fL --retry 3 -sS -o "$out" "$url" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep "${GTV_DL_TICK:-3}"
+    mb=0; [[ -f "$out" ]] && mb=$(( $(wc -c < "$out") / 1048576 ))
+    if (( mb != last )); then printf '    %d MB downloaded...\n' "$mb"; last=$mb; fi
+  done
+  wait "$pid" || rc=$?
+  return "$rc"
+}
+
 # The APK in the latest stable GitHub release of OWNER/REPO that fits this TV's processor.
 github_apk_url() {
   local repo="$1" json tag abis abi u
@@ -362,14 +393,68 @@ install_app() {
     apk="$ROOT/.cache/$(basename "${url%%\?*}")"
     [[ "$apk" == *.apk ]] || apk="$apk.apk"
     info "Downloading $(basename "$apk") from $(sed 's#^https://##; s#/.*##' <<<"$url")"
-    curl -fL --retry 3 -o "$apk.part" "$url" || die "Download failed: $url"
+    download "$url" "$apk.part" || die "Download failed: $url"
     mv "$apk.part" "$apk"
   fi
   size="$(du -h "$apk" | cut -f1)"
-  info "Installing $(basename "$apk") ($size) on the TV"
+  info "Installing $(basename "$apk") ($size) on the TV (large apps take a minute or two; the screen stays quiet)"
   if (( DRY_RUN )); then printf '    [dry-run] adb install -r %s\n' "$apk"; return 0; fi
   install_apk "$apk" safe
   ok "Installed. Find it in the app list on the TV (Glass shows it in the dock)."
+}
+
+# Auto-sleep: show or change when the TV goes to sleep (a sleeping TV also stops the music).
+AWAKE_BACKUP="$ROOT/.awake-before"
+awake() {
+  local mode="${1:-status}" v ms
+  require_device
+  show_awake() {
+    local s; s="$(q_ settings get secure sleep_timeout 2>/dev/null || true)"
+    case "$s" in null|""|-1|0) s="off (never)" ;; *) s="$(( s / 60000 )) minutes" ;; esac
+    echo "    Put device to sleep after: $s"
+    echo "    Screen saver:              $(q_ settings get secure screensaver_enabled 2>/dev/null || echo ?) (1 = on)"
+    echo "    Screen-off timeout:        $(q_ settings get system screen_off_timeout 2>/dev/null || echo ?) ms"
+  }
+  case "$mode" in
+    status|"")
+      info "How the TV sleeps now"; show_awake
+      echo "    Change it: gtv awake never | gtv awake <hours> | gtv awake reset"
+      ;;
+    reset)
+      [[ -s "$AWAKE_BACKUP" ]] || die "Nothing to reset: auto-sleep was not changed with gtv."
+      local k val
+      while IFS=$'\t' read -r k val; do
+        [[ -z "$k" ]] && continue
+        if [[ "$val" == null ]]; then sh_ settings delete "${k%%:*}" "${k#*:}" >/dev/null
+        else sh_ settings put "${k%%:*}" "${k#*:}" "$val" >/dev/null; fi
+      done < "$AWAKE_BACKUP"
+      rm -f "$AWAKE_BACKUP"
+      ok "Auto-sleep is back to how it was"; show_awake
+      ;;
+    never|[0-9]*)
+      if [[ "$mode" != never ]]; then
+        [[ "$mode" =~ ^[0-9]+$ ]] && (( mode >= 1 && mode <= 24 )) || die "Usage: gtv awake never | gtv awake <1-24 hours> | gtv awake reset"
+        ms=$(( mode * 3600000 ))
+      fi
+      if [[ ! -e "$AWAKE_BACKUP" ]] && (( ! DRY_RUN )); then
+        for v in secure:sleep_timeout system:screen_off_timeout; do
+          printf '%s\t%s\n' "$v" "$(q_ settings get "${v%%:*}" "${v#*:}" 2>/dev/null || echo null)" >> "$AWAKE_BACKUP"
+        done
+      fi
+      if [[ "$mode" == never ]]; then
+        sh_ settings put secure sleep_timeout 0 >/dev/null
+        sh_ settings put system screen_off_timeout 2147483647 >/dev/null
+        ok "The TV will not go to sleep by itself"
+      else
+        sh_ settings put secure sleep_timeout "$ms" >/dev/null
+        ok "The TV will go to sleep after $mode hour(s) without use"
+      fi
+      show_awake
+      warn "Some brands (Xiaomi, TCL...) also have their own timer: TV Settings > Device Preferences > Power (or System > Power & energy). Set it to Never there too if the TV still sleeps."
+      warn "Undo any time: gtv awake reset"
+      ;;
+    *) die "Usage: gtv awake [status | never | <hours> | reset]" ;;
+  esac
 }
 
 # Restart the TV. adb can hang once the TV drops the connection, so give it a few
@@ -504,7 +589,7 @@ glass_apk() {
   mkdir -p "$ROOT/.cache"
   f="$ROOT/.cache/glass-launcher.apk"
   info "Downloading Glass Launcher" >&2
-  curl -fL --retry 3 -o "$f.part" "$GLASS_URL" >&2 \
+  download "$GLASS_URL" "$f.part" >&2 \
     || die "Download failed. Build it yourself (see glass-launcher/README.md) or
        download glass-launcher.apk from the repo's Releases page into Downloads."
   mv "$f.part" "$f"
@@ -1360,6 +1445,7 @@ doctor() {
       *)
         echo "$no_ Cannot reach the TV at $SERIAL."
         echo "      - TV on and awake? Same Wi-Fi as this device? The TV's IP can change: check Settings > Network."
+        echo "      - Hotel, office or guest Wi-Fi often blocks devices from reaching each other. Use home Wi-Fi, a travel router or a phone hotspot."
         echo "      - Google TV 12+: Developer options > Wireless debugging must be ON; pair again (menu 2) if it was off."
         (( IS_ISH )) && echo "      - iPhone/iPad: Settings > Privacy & Security > Local Network > turn iSH on."
         bad=$((bad + 1)) ;;
@@ -1411,6 +1497,7 @@ Commands
   install <apk|link|nuvio|github:OWNER/REPO>
                          Install an APK file, a download link, or the newest release of a GitHub project
   uninstall <pkg>...     Remove apps (preinstalled ones reversibly, like debloat)
+  awake [never|<hours>|reset]  Show or change when the TV goes to sleep (e.g. it sleeps while music plays)
   reboot                 Reboot the TV
 EOF
 }
@@ -1456,6 +1543,7 @@ case "$cmd" in
   apps)           apps ;;
   get)            get_app "$@" ;;
   install)        install_app "$@" ;;
+  awake)          awake "$@" ;;
   recheck)        recheck ;;
   bring-back)     bring_back "$@" ;;
   screensaver)    screensaver "$@" ;;

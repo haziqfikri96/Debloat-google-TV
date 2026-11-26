@@ -54,6 +54,17 @@ Check these in order:
 5. **iPhone/iPad:** Settings → Privacy & Security → **Local Network** → turn **iSH** on.
 6. **Mac:** System Settings → Privacy & Security → **Local Network** → turn **Terminal** on.
 
+### Hotel, office or guest Wi-Fi: "Connection timed out" and no *Allow debugging?* box
+If the message says **timed out** or **no route**, your phone never reached the TV, so the TV never had a chance to show the box. Hotel, office, café and guest networks usually block devices from talking to each other, even when both show the same Wi-Fi name ("client isolation"). Nothing in `gtv` or on the TV can change that. Use a network you control:
+- **Home Wi-Fi** (easiest), or
+- a small **travel router** plugged into the hotel's cable or joined to its Wi-Fi: connect both the TV and your phone to the travel router, or
+- another phone's **hotspot**: connect both the TV and the device running `gtv` to it. (An iPhone hotspot also works for the TV and the same iPhone in iSH on many setups, but it's less reliable.)
+
+The word to look for is **timed out / no route** (blocked network) against **refused** (the TV answered but debugging isn't set up: see the next entries).
+
+### "Connection refused" on port 5555
+The TV answered, but nothing is listening on 5555. Google TV and any Android 11+ TV keep that port closed. Use **Wireless debugging** with menu **2** (Pair TV) as in [TV setup](TV-SETUP.md#how-pairing-works-option-2). On older TVs, make sure **USB debugging** is on in Developer options (not only Developer mode).
+
 ### *"Pairing failed"*
 - The 6-digit code **expires** when the box closes on the TV. Click **Pair device with pairing code** again for a new code and a new port.
 - Use the **pairing** address (from the pairing box) for pairing, and the **other** address (main Wireless debugging screen) for connecting. They have different ports.
@@ -108,6 +119,19 @@ Glass opens itself through a small helper (**Settings → Accessibility → Glas
 2. **It started too late after the restart.** Older versions missed the first home screen after a reboot. Update (`git pull`, then `gtv glass`); the new version opens Glass by itself about 2 seconds after the TV starts.
 
 If it still happens, check on the TV that **Glass Launcher: open on HOME** is switched on, and that no other app (Button Mapper, Projectivy) takes the HOME button.
+
+### The TV goes to sleep while music is playing
+Music apps don't tell the TV to stay awake the way video apps do, so the TV's own sleep timer still runs. Check and change it from your phone:
+```
+gtv awake              # shows when it sleeps now
+gtv awake never        # never sleep by itself (or: gtv awake 8  for 8 hours)
+gtv awake reset        # put it back how it was
+```
+**Bluetooth speakers and soundbars disconnect when the TV sleeps.** That is the TV fully going to sleep. Two things help, and you can use both:
+1. `gtv awake never` (above) stops the sleep timer.
+2. Glass Launcher now also keeps the TV's processor awake while anything is playing (the screen can still turn off), and lets go when the music stops. It needs the update (`git pull`, then `gtv glass`) so that Glass is allowed to see what is playing.
+
+Some brands also have a second timer of their own. If the TV still sleeps, on the TV open **Settings → Device Preferences → Power** (or **System → Power & energy**, or **Screen saver → Put device to sleep**) and set it to **Never** there too. Turning the screen saver off (`gtv screensaver off`) can make the TV sleep sooner, so keep it on if you use it.
 
 ### HDMI inputs or Live TV stopped working
 You removed the TV's Live TV app, which shows the inputs. Run `gtv bring-back` and pick it from the list.
