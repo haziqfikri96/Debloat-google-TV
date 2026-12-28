@@ -57,6 +57,7 @@ Debloat Google TV   TV: 192.168.1.50:5555
   p) Prayer times location
   h) Google Home control
   u) Remove apps (pick by number)
+  a) Get an app by name (opens the Play Store on the TV)
   i) Install an app (APK file, link, or nuvio)
   b) Bring back removed apps
   6) Other launcher (APK or package)
@@ -97,6 +98,7 @@ See [glass-launcher/README.md](glass-launcher/README.md) for all the features an
 | `google-home` | Sets up the Google Home button and restores Assistant/casting if they were debloated |
 | `suggestions on\|off\|reset` | Icons for popular apps you haven't installed (installed only when you select them) |
 | `apps` | Numbered list of the apps on your home screen. Type the numbers to remove (menu **u**) |
+| `get <app name>` | Opens the app's Play Store page on the TV, then you press Install. Short names work: `gtv get appletv`, `gtv get "disney plus"`, `spotify`, `netflix`, `youtube`, `prime`, `plex`, `vlc`, `kodi`, `viu`. Any other name opens a Play Store search, and a package name (e.g. `com.niklabs.pp`) opens that app's page |
 | `install <apk\|link\|nuvio\|github:OWNER/REPO>` | Installs an APK file, a download link, or the newest stable release of a GitHub project. It picks the file that fits your TV's processor and never uninstalls anything. Example: `gtv install nuvio` installs the official [Nuvio TV](https://github.com/NuvioMedia/NuvioTV) release (newer than the Play Store one) |
 | `awake [never\|<hours>\|reset]` | Shows or changes when the TV goes to sleep by itself. `gtv awake never` stops it sleeping (for example, while you listen to music); `gtv awake reset` puts it back |
 | `bring-back [pkg]` | Numbered list of apps `gtv` removed. Pick the ones to bring back (menu **b**) |

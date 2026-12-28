@@ -1269,16 +1269,38 @@ apps() {
 }
 
 # Open an app's Play Store page on the TV, so it is installed only when you press Install.
+# gtv get <app name or package>: open the app's Play Store page (or a search) on the TV.
 get_app() {
-  local p="${1:-}"
-  case "$p" in
-    perfect|perfectplayer|"perfect-player") p=com.niklabs.pp ;;
+  local q="$*" key p
+  [[ -n "$q" ]] || die "Usage: gtv get <app name>     e.g.  gtv get appletv   gtv get \"disney plus\"   gtv get com.niklabs.pp"
+  # Known apps by name (letters and numbers only, so "Apple TV+", "apple-tv" and "appletv" all match).
+  key="$(tr '[:upper:]' '[:lower:]' <<<"$q" | tr -cd 'a-z0-9.')"
+  p=""
+  case "$key" in
+    appletv|apple|appletvplus)             p=com.apple.atve.androidtv.appletv ;;
+    spotify)                               p=com.spotify.tv.android ;;
+    netflix)                               p=com.netflix.ninja ;;
+    youtube)                               p=com.google.android.youtube.tv ;;
+    youtubemusic)                          p=com.google.android.youtube.tvmusic ;;
+    disney|disneyplus|disneyhotstar)       p=com.disney.disneyplus ;;
+    prime|primevideo|amazonprimevideo)     p=com.amazon.amazonvideo.livingroom ;;
+    plex)                                  p=com.plexapp.android ;;
+    vlc)                                   p=org.videolan.vlc ;;
+    kodi)                                  p=org.xbmc.kodi ;;
+    viu)                                   p=com.vuclip.viu ;;
+    perfect|perfectplayer)                 p=com.niklabs.pp ;;
+    *.*) [[ "$q" != *" "* ]] && p="$q" ;;   # looks like a package name
   esac
-  [[ "$p" == *.* ]] || die "Usage: ./gtv.sh get <package>   e.g. ./gtv.sh get com.niklabs.pp  (or: gtv get perfect)"
   require_device
-  if grep -qxF "$p" <<<"$(installed_packages)"; then ok "${APP_NAMES[$p]:-$p} is already installed"; return 0; fi
-  sh_ am start -a android.intent.action.VIEW -d "market://details?id=$p" >/dev/null
-  ok "Play Store opened on the TV: press Install with the remote"
+  if [[ -n "$p" ]]; then
+    if grep -qxF "$p" <<<"$(installed_packages)"; then ok "${APP_NAMES[$p]:-$p} is already installed"; return 0; fi
+    sh_ am start -a android.intent.action.VIEW -d "market://details?id=$p" >/dev/null
+    ok "Play Store opened on the TV: press Install with the remote"
+  else
+    # Any other name: search the Play Store for it.
+    sh_ am start -a android.intent.action.VIEW -d "'market://search?q=$(urlencode "$q")&c=apps'" >/dev/null
+    ok "Play Store opened on the TV, searching for \"$q\": pick the app and press Install"
+  fi
 }
 
 packages() {
@@ -1308,6 +1330,7 @@ menu() {
       "p) Prayer times location" \
       "h) Google Home control" \
       "u) Remove apps (pick by number)" \
+      "a) Get an app by name (opens the Play Store on the TV)" \
       "i) Install an app (APK file, link, or nuvio)" \
       "b) Bring back removed apps" \
       "6) Other launcher (APK or package)" \
@@ -1350,6 +1373,8 @@ menu() {
            [[ -n "$p" ]] && { ( prayer "$p" ) || true; } ;;
       h|H) ( google_home ) || true ;;
       u|U) ( apps ) || true ;;
+      a|A) read -r -p "App name, e.g. appletv, disney plus, spotify (Enter = back): " p
+           [[ -n "$p" ]] && { ( get_app "$p" ) || true; } ;;
       i|I) read -r -p "APK file name, https link, or nuvio (Enter = back): " p
            [[ -n "$p" ]] && { ( install_app "$p" ) || true; } ;;
       b|B) ( bring_back ) || true ;;
@@ -1493,7 +1518,8 @@ Commands
   screensaver on|off     Glass StandBy clock screensaver (clock + next prayer)
   packages [filter]      List installed packages
   apps                   Numbered list of home-screen apps; pick numbers to remove
-  get <package>          Open an app's Play Store page on the TV (e.g. gtv get perfect)
+  get <app name>         Open the app's Play Store page on the TV: gtv get appletv | gtv get "disney plus"
+                         (any name works: unknown ones open a Play Store search)
   install <apk|link|nuvio|github:OWNER/REPO>
                          Install an APK file, a download link, or the newest release of a GitHub project
   uninstall <pkg>...     Remove apps (preinstalled ones reversibly, like debloat)
