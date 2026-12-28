@@ -65,6 +65,8 @@ A glass bar at the top right has six icons. The one you're on lights up and show
 
 When Spotify is playing (or any app playing music), a floating glass card appears under the date. It shows the cover, song, artist and progress, with previous / play-pause / next buttons. It works when you start Spotify from your phone (Spotify Connect) too. Long-press OK on a button to open the app. The card hides when nothing is playing.
 
+While anything is playing, Glass also keeps the TV's processor awake (not the screen), so a TV that would fall asleep and drop its Bluetooth speaker or soundbar keeps the music going. It lets go as soon as playback stops.
+
 It sits on the home screen only, so it never covers a video. `gtv glass` gives Glass access to "now playing" information (media sessions). It reads no notifications.
 
 ## StandBy clock
